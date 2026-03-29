@@ -144,3 +144,8 @@ MIT
 - Uses [openai](https://www.npmjs.com/package/openai) Node.js SDK 
 - Built by [SureScale.ai](https://surescale.ai)
 - Contributions from [Axle Research and Technology](https://axleinfo.com/)
+
+## Hosted deployment
+
+A hosted deployment is available on [Fronteir AI](https://fronteir.ai/mcp/surescaleai-openai-gpt-image-mcp).
+
