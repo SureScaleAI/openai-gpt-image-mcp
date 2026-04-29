@@ -92,6 +92,7 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
   // Use ._def.schema.shape to get the raw shape for server.tool due to Zod refinements
   server.tool(
     "create-image",
+    "Generate one or more images from a text prompt using OpenAI's gpt-image-1 model. Returns base64-encoded image data by default, or saves to disk and returns the file path when `output` is set to `file_output` (or when the total payload would exceed the 1MB MCP response cap).",
     (createImageSchema as any)._def.schema.shape,
     async (args, _extra) => {
       // If AZURE_OPENAI_API_KEY is defined, use the AzureOpenAI class
@@ -240,6 +241,7 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
   // Edit Image Tool (gpt-image-1 only)
   server.tool(
     "edit-image",
+    "Edit or extend an existing image with a text prompt using OpenAI's gpt-image-1 model. The `image` argument accepts an absolute file path or a base64-encoded string; an optional `mask` (where fully transparent areas mark the region to edit) constrains the affected region. Returns base64-encoded image data by default, or saves to disk and returns the file path when `output` is set to `file_output`.",
     editImageBaseSchema.shape, // <-- Use the base schema shape here
     async (args, _extra) => {
       // Validate arguments using the full schema with refinements
