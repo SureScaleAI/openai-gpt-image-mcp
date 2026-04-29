@@ -56,7 +56,7 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
   const createImageSchema = z.object({
     prompt: z.string().max(32000),
     background: z.enum(["transparent", "opaque", "auto"]).optional(),
-    model: z.literal("gpt-image-1").default("gpt-image-1"),
+    model: z.enum(["gpt-image-1", "gpt-image-1.5", "gpt-image-2"]).default("gpt-image-1"),
     moderation: z.enum(["auto", "low"]).optional(),
     n: z.number().int().min(1).max(10).optional(),
     output_compression: z.number().int().min(0).max(100).optional(),
@@ -217,7 +217,7 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
     image: z.string().describe("Absolute image path or base64 string to edit."),
     prompt: z.string().max(32000).describe("A text description of the desired edit. Max 32000 chars."),
     mask: z.string().optional().describe("Optional absolute path or base64 string for a mask image (png < 4MB, same dimensions as the first image). Fully transparent areas indicate where to edit."),
-    model: z.literal("gpt-image-1").default("gpt-image-1"),
+    model: z.enum(["gpt-image-1", "gpt-image-1.5", "gpt-image-2"]).default("gpt-image-1"),
     n: z.number().int().min(1).max(10).optional().describe("Number of images to generate (1-10)."),
     quality: z.enum(["auto", "high", "medium", "low"]).optional().describe("Quality (high, medium, low) - only for gpt-image-1."),
     size: z.enum(["1024x1024", "1536x1024", "1024x1536", "auto"]).optional().describe("Size of the generated images."),
