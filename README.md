@@ -121,14 +121,15 @@ MIT
 
 ---
 
-## ⚠️ Limitations & Large File Handling
+## ⚠️ Output Modes & Large File Handling
 
-- **1MB Payload Limit:** MCP clients (including Claude Desktop) have a hard 1MB limit for tool responses. Large images (especially high-res or multiple images) can easily exceed this limit if returned as base64.
-- **Auto-Switch to File Output:** If the total image size exceeds 1MB, the tool will automatically save images to disk and return the file path(s) instead of base64. This ensures compatibility and prevents errors like `result exceeds maximum length of 1048576`.
-- **Default File Location:** If you do not specify a `file_output` path, images will be saved to `/tmp` (or the directory set by the `MCP_HF_WORK_DIR` environment variable) with a unique filename.
+- **`output: "base64"` (default) — dual-channel return:** Both `create-image` and `edit-image` always persist the generated image to disk **and** return it inline as an MCP `image` content block. The response carries one `text` block per image with the absolute saved path (e.g. `Image saved to: /tmp/openai_image_<ts>.png`) followed by the `image` block. The text block gives the calling LLM a stable handle it can pass back as the `image` argument on a subsequent `edit-image` call (which an LLM cannot otherwise derive from a multimodal context block).
+- **`output: "file_output"` — file-only:** Returns only the `text` block with `file://`-prefixed path; no inline base64. Use this when your client doesn't render inline images or you want to minimize response size.
+- **1MB Payload Limit:** MCP clients (including Claude Desktop) have a hard 1MB limit for tool responses. When the total `base64` payload would exceed 1MB, the tool auto-switches to the `file_output` shape (text-only) so you don't hit `result exceeds maximum length of 1048576`. The image is still persisted to disk, so you keep the path handle.
+- **Default File Location:** If you do not specify a `file_output` path, images are saved to `/tmp` (or the directory set by the `MCP_HF_WORK_DIR` environment variable) with a unique filename.
 - **Environment Variable:**
-  - `MCP_HF_WORK_DIR`: Set this to control where large images and file outputs are saved. Example: `export MCP_HF_WORK_DIR=/your/desired/dir`
-- **Best Practice:** For large or production images, always use file output and ensure your client is configured to handle file paths.
+  - `MCP_HF_WORK_DIR`: Set this to control where image files are written. Example: `export MCP_HF_WORK_DIR=/your/desired/dir`
+- **Best Practice:** For high-res or multi-image production workloads, set `output: "file_output"` to keep responses small and rely on the saved-path text. For interactive iteration through an LLM, the default `"base64"` mode gives the model both the visual context and the path it needs to chain follow-up edits.
 
 ---
 

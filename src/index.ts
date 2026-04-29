@@ -185,14 +185,29 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
         }
         return { content: responses };
       } else {
-        // Default: base64
-        return {
-          content: images.map((img) => ({
-            type: "image",
-            data: img.b64,
-            mimeType: img.mimeType,
-          })),
-        };
+        // Default: base64. Always persist the file to disk AND return the
+        // bytes inline so callers can both render the image and reference
+        // it by path on a follow-up tool call (e.g. edit-image — which
+        // requires a path or base64; LLMs cannot extract base64 from a
+        // multimodal context block, so the path is the only practical
+        // handle on a subsequent turn).
+        const fs = await import("fs/promises");
+        const path = await import("path");
+        const tmpDir = process.env.MCP_HF_WORK_DIR || "/tmp";
+        const basePath = file_output
+          ?? path.join(tmpDir, `openai_image_${Date.now()}.${images[0]?.ext ?? "png"}`);
+        const responses: any[] = [];
+        for (let i = 0; i < images.length; i++) {
+          const img = images[i];
+          const parsed = path.parse(basePath);
+          const filePath = images.length > 1
+            ? path.join(parsed.dir, `${parsed.name}_${i + 1}.${img.ext ?? "png"}`)
+            : path.join(parsed.dir, `${parsed.name}.${img.ext ?? "png"}`);
+          await fs.writeFile(filePath, Buffer.from(img.b64, "base64"));
+          responses.push({ type: "text", text: `Image saved to: ${filePath}` });
+          responses.push({ type: "image", data: img.b64, mimeType: img.mimeType });
+        }
+        return { content: responses };
       }
     }
   );
@@ -368,14 +383,25 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
         }
         return { content: responses };
       } else {
-        // Default: base64
-        return {
-          content: images.map((img) => ({
-            type: "image",
-            data: img.b64,
-            mimeType: img.mimeType, // Should be image/png
-          })),
-        };
+        // Default: base64. Same dual-channel rationale as create-image:
+        // persist the edited image to disk AND return the bytes inline so
+        // callers retain a path handle for chaining further edits.
+        const tmpDir = process.env.MCP_HF_WORK_DIR || "/tmp";
+        const basePath = file_output
+          ?? path.join(tmpDir, `openai_image_edit_${Date.now()}.png`);
+        const responses: any[] = [];
+        for (let i = 0; i < images.length; i++) {
+          const img = images[i];
+          const parsed = path.parse(basePath);
+          const ext = parsed.ext || `.${img.ext}`;
+          const filePath = images.length > 1
+            ? path.join(parsed.dir, `${parsed.name}_${i + 1}${ext}`)
+            : path.join(parsed.dir, `${parsed.name}${ext}`);
+          await fs.promises.writeFile(filePath, Buffer.from(img.b64, "base64"));
+          responses.push({ type: "text", text: `Image saved to: ${filePath}` });
+          responses.push({ type: "image", data: img.b64, mimeType: img.mimeType });
+        }
+        return { content: responses };
       }
     }
   );
