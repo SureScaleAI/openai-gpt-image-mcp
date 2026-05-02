@@ -56,7 +56,7 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
   const createImageSchema = z.object({
     prompt: z.string().max(32000),
     background: z.enum(["transparent", "opaque", "auto"]).optional(),
-    model: z.literal("gpt-image-1").default("gpt-image-1"),
+    model: z.literal("gpt-image-2").default("gpt-image-2"),
     moderation: z.enum(["auto", "low"]).optional(),
     n: z.number().int().min(1).max(10).optional(),
     output_compression: z.number().int().min(0).max(100).optional(),
@@ -97,11 +97,11 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
       // If AZURE_OPENAI_API_KEY is defined, use the AzureOpenAI class
       const openai = process.env.AZURE_OPENAI_API_KEY ? new AzureOpenAI() : new OpenAI();
 
-      // Only allow gpt-image-1
+      // Only allow gpt-image-2
       const {
         prompt,
         background,
-        model = "gpt-image-1",
+        model = "gpt-image-2",
         moderation,
         n,
         output_compression,
@@ -141,7 +141,7 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
 
       const result = await openai.images.generate(imageParams);
 
-      // gpt-image-1 always returns base64 images in data[].b64_json
+      // gpt-image-2 always returns base64 images in data[].b64_json
       const images = (result.data ?? []).map((img: any) => ({
         b64: img.b64_json,
         mimeType: output_format === "jpeg" ? "image/jpeg" : output_format === "webp" ? "image/webp" : "image/png",
@@ -197,7 +197,7 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
     }
   );
 
-  // Zod schema for edit-image tool input (gpt-image-1 only)
+  // Zod schema for edit-image tool input (gpt-image-2 only)
   const absolutePathCheck = (val: string | undefined) => {
     if (!val) return true;
     // Check for Unix/Linux/macOS absolute paths
@@ -217,9 +217,9 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
     image: z.string().describe("Absolute image path or base64 string to edit."),
     prompt: z.string().max(32000).describe("A text description of the desired edit. Max 32000 chars."),
     mask: z.string().optional().describe("Optional absolute path or base64 string for a mask image (png < 4MB, same dimensions as the first image). Fully transparent areas indicate where to edit."),
-    model: z.literal("gpt-image-1").default("gpt-image-1"),
+    model: z.literal("gpt-image-2").default("gpt-image-2"),
     n: z.number().int().min(1).max(10).optional().describe("Number of images to generate (1-10)."),
-    quality: z.enum(["auto", "high", "medium", "low"]).optional().describe("Quality (high, medium, low) - only for gpt-image-1."),
+    quality: z.enum(["auto", "high", "medium", "low"]).optional().describe("Quality (high, medium, low) - only for gpt-image-2."),
     size: z.enum(["1024x1024", "1536x1024", "1024x1536", "auto"]).optional().describe("Size of the generated images."),
     user: z.string().optional().describe("Optional user identifier for OpenAI monitoring."),
     output: z.enum(["base64", "file_output"]).default("base64").describe("Output format: base64 or file path."),
@@ -237,7 +237,7 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
     { message: "file_output must be an absolute path when output is 'file_output'", path: ["file_output"] }
   );
 
-  // Edit Image Tool (gpt-image-1 only)
+  // Edit Image Tool (gpt-image-2 only)
   server.tool(
     "edit-image",
     editImageBaseSchema.shape, // <-- Use the base schema shape here
@@ -258,7 +258,7 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
         image: imageInput,
         prompt,
         mask: maskInput,
-        model = "gpt-image-1",
+        model = "gpt-image-2",
         n,
         quality,
         size,
@@ -306,18 +306,18 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
       const editParams: any = {
         image: imageFile,
         prompt,
-        model, // Always gpt-image-1
+        model, // Always gpt-image-2
         ...(maskFile ? { mask: maskFile } : {}),
         ...(n ? { n } : {}),
         ...(quality ? { quality } : {}),
         ...(size ? { size } : {}),
         ...(user ? { user } : {}),
-        // response_format is not applicable for gpt-image-1 (always b64_json)
+        // response_format is not applicable for gpt-image-2 (always b64_json)
       };
 
       const result = await openai.images.edit(editParams);
 
-      // gpt-image-1 always returns base64 images in data[].b64_json
+      // gpt-image-2 always returns base64 images in data[].b64_json
       // We need to determine the output mime type and extension based on input/defaults
       // Since OpenAI doesn't return this for edits, we'll default to png
       const images = (result.data ?? []).map((img: any) => ({

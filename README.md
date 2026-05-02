@@ -10,7 +10,7 @@
 
 ---
 
-A Model Context Protocol (MCP) tool server for OpenAI's GPT-4o/gpt-image-1 image generation and editing APIs.
+A Model Context Protocol (MCP) tool server for OpenAI's GPT-4o/gpt-image-2 image generation and editing APIs.
 
 - **Generate images** from text prompts using OpenAI's latest models.
 - **Edit images** (inpainting, outpainting, compositing) with advanced prompt control.
