@@ -10,19 +10,38 @@
 
 ---
 
-A Model Context Protocol (MCP) tool server for OpenAI's GPT-4o/gpt-image-1 image generation and editing APIs.
+> **This fork is updated with OpenAI's latest gpt-image-2 model (released April 2026).**
 
-- **Generate images** from text prompts using OpenAI's latest models.
+A Model Context Protocol (MCP) tool server for OpenAI's GPT-Image-2 and GPT-Image-1 image generation and editing APIs.
+
+- **Generate images** from text prompts using OpenAI's latest models (now defaults to gpt-image-2).
 - **Edit images** (inpainting, outpainting, compositing) with advanced prompt control.
+- **Create structured visuals** (diagrams, infographics, charts, posters, comics) with optimized prompts.
 - **Supports**: Claude Desktop, Cursor, VSCode, Windsurf, and any MCP-compatible client.
+
+---
+
+## 🆕 What's New in This Fork
+
+This fork is updated with OpenAI's latest **gpt-image-2** model (released April 2026) and includes:
+
+- **Default model**: Changed from `gpt-image-1` to `gpt-image-2` for better quality and new capabilities
+- **Custom resolutions**: Support for arbitrary resolutions up to 3840px with proper validation
+- **New preset sizes**: Added `2560x1440` and `3824x2144` for higher resolution outputs
+- **Structured image generation**: New `create-structured-image` tool for diagrams, infographics, charts, posters, comics, UI mockups, and logos
+- **Multilingual support**: Leverages gpt-image-2's improved text rendering for non-Latin languages
+- **Better instruction-following**: Takes advantage of gpt-image-2's enhanced prompt adherence
 
 ---
 
 ## ✨ Features
 
-- **create-image**: Generate images from a prompt, with advanced options (size, quality, background, etc).
+- **create-image**: Generate images from a prompt, with advanced options (size, quality, background, custom resolutions).
 - **edit-image**: Edit or extend images using a prompt and optional mask, supporting both file paths and base64 input.
+- **create-structured-image**: Generate structured visuals (diagrams, infographics, charts, posters, comics, UI mockups, logos) with optimized prompts for gpt-image-2.
 - **File output**: Save generated images directly to disk, or receive as base64.
+- **Custom resolutions**: Support for arbitrary resolutions up to 3840px (gpt-image-2 only).
+- **Multilingual support**: Improved text rendering for non-Latin languages (gpt-image-2).
 
 ---
 
@@ -61,7 +80,7 @@ Also supports Azure deployments:
     "openai-gpt-image-mcp": {
       "command": "node",
       "args": ["/absolute/path/to/dist/index.js"],
-      "env": { 
+      "env": {
         "AZURE_OPENAI_API_KEY": "sk-...",
         "AZURE_OPENAI_ENDPOINT": "my.endpoint.com",
         "OPENAI_API_VERSION": "2024-12-01-preview"
@@ -78,7 +97,11 @@ Also supports supplying an environment files:
   "mcpServers": {
     "openai-gpt-image-mcp": {
       "command": "node",
-      "args": ["/absolute/path/to/dist/index.js", "--env-file", "./deployment/.env"]
+      "args": [
+        "/absolute/path/to/dist/index.js",
+        "--env-file",
+        "./deployment/.env"
+      ]
     }
   }
 }
@@ -90,6 +113,9 @@ Also supports supplying an environment files:
 
 - For `create-image`, set `n` to generate up to 10 images at once.
 - For `edit-image`, provide a mask image (file path or base64) to control where edits are applied.
+- For `create-structured-image`, specify content type (diagram, infographic, chart, poster, comic, ui-mockup, logo) with title and description.
+- Use `custom_size` parameter with gpt-image-2 for arbitrary resolutions (constraints: max edge < 3840px, both edges multiple of 16, aspect ratio ≤ 3:1, total pixels 655360-8294400).
+- New size options for gpt-image-2: `2560x1440`, `3824x2144` (in addition to standard sizes).
 - Provide an environment file with `--env-file path/to/file/.env`
 - See `src/index.ts` for all options.
 
@@ -141,6 +167,6 @@ MIT
 ## 🙏 Credits
 
 - Built with [@modelcontextprotocol/sdk](https://www.npmjs.com/package/@modelcontextprotocol/sdk)
-- Uses [openai](https://www.npmjs.com/package/openai) Node.js SDK 
+- Uses [openai](https://www.npmjs.com/package/openai) Node.js SDK
 - Built by [SureScale.ai](https://surescale.ai)
 - Contributions from [Axle Research and Technology](https://axleinfo.com/)
