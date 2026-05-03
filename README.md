@@ -3,14 +3,13 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/@modelcontextprotocol/sdk"><img src="https://img.shields.io/npm/v/@modelcontextprotocol/sdk?label=MCP%20SDK&color=blue" alt="MCP SDK"></a>
   <a href="https://www.npmjs.com/package/openai"><img src="https://img.shields.io/npm/v/openai?label=OpenAI%20SDK&color=blueviolet" alt="OpenAI SDK"></a>
-  <a href="https://github.com/SureScaleAI/openai-gpt-image-mcp/blob/main/LICENSE"><img src="https://img.shields.io/github/license/SureScaleAI/openai-gpt-image-mcp?color=brightgreen" alt="License"></a>
-  <a href="https://github.com/SureScaleAI/openai-gpt-image-mcp/stargazers"><img src="https://img.shields.io/github/stars/SureScaleAI/openai-gpt-image-mcp?style=social" alt="GitHub stars"></a>
-  <a href="https://github.com/SureScaleAI/openai-gpt-image-mcp/actions"><img src="https://img.shields.io/github/actions/workflow/status/SureScaleAI/openai-gpt-image-mcp/main.yml?label=build&logo=github" alt="Build Status"></a>
+  <a href="https://github.com/sethunthunder111/openai-gpt-image-mcp/blob/main/LICENSE"><img src="https://img.shields.io/github/license/sethunthunder111/openai-gpt-image-mcp?color=brightgreen" alt="License"></a>
+  <a href="https://github.com/sethunthunder111/openai-gpt-image-mcp/stargazers"><img src="https://img.shields.io/github/stars/sethunthunder111/openai-gpt-image-mcp?style=social" alt="GitHub stars"></a>
 </p>
 
 ---
 
-> **This fork is updated with OpenAI's latest gpt-image-2 model (released April 2026).**
+> **This fork by @sethunthunder111 is updated with OpenAI's latest gpt-image-2 model (released April 2026).**
 
 A Model Context Protocol (MCP) tool server for OpenAI's GPT-Image-2 and GPT-Image-1 image generation and editing APIs.
 
@@ -48,7 +47,7 @@ This fork is updated with OpenAI's latest **gpt-image-2** model (released April 
 ## 🚀 Installation
 
 ```sh
-git clone https://github.com/SureScaleAI/openai-gpt-image-mcp.git
+git clone https://github.com/sethunthunder111/openai-gpt-image-mcp.git
 cd openai-gpt-image-mcp
 yarn install
 yarn build
@@ -168,5 +167,6 @@ MIT
 
 - Built with [@modelcontextprotocol/sdk](https://www.npmjs.com/package/@modelcontextprotocol/sdk)
 - Uses [openai](https://www.npmjs.com/package/openai) Node.js SDK
-- Built by [SureScale.ai](https://surescale.ai)
-- Contributions from [Axle Research and Technology](https://axleinfo.com/)
+- Forked by [@sethunthunder111](https://github.com/sethunthunder111) with gpt-image-2 updates
+- Originally built by [SureScale.ai](https://surescale.ai)
+- Original contributions from [Axle Research and Technology](https://axleinfo.com/)
