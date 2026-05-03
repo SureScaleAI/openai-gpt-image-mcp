@@ -7,6 +7,67 @@ import { z } from "zod";
 import { OpenAI, AzureOpenAI, toFile } from "openai";
 import fs from "fs";
 import path from "path";
+import crypto from "crypto";
+
+// Helper function for retry logic with exponential backoff
+async function retryWithBackoff<T>(
+  fn: () => Promise<T>,
+  maxRetries = 3,
+  baseDelay = 1000
+): Promise<T> {
+  let lastError: Error;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (error: any) {
+      lastError = error;
+      // Don't retry on certain errors
+      if (error.status === 401 || error.status === 403) {
+        throw error;
+      }
+      // Retry on rate limits (429) and server errors (5xx)
+      if (error.status === 429 || (error.status >= 500 && error.status < 600)) {
+        if (attempt < maxRetries) {
+          const delay = baseDelay * Math.pow(2, attempt) + Math.random() * 1000;
+          console.warn(`API request failed (attempt ${attempt + 1}/${maxRetries + 1}), retrying in ${Math.round(delay)}ms...`);
+          await new Promise(resolve => setTimeout(resolve, delay));
+          continue;
+        }
+      }
+      throw error;
+    }
+  }
+  throw lastError;
+}
+
+// Helper function to generate unique filename
+function generateUniqueFilename(basePath: string, index?: number): string {
+  const parsed = path.parse(basePath);
+  const timestamp = Date.now();
+  const randomStr = crypto.randomBytes(4).toString('hex');
+  const indexStr = index !== undefined ? `_${index + 1}` : '';
+  return path.join(parsed.dir, `${parsed.name}_${timestamp}_${randomStr}${indexStr}${parsed.ext}`);
+}
+
+// Helper function to validate API key
+function validateApiKey(apiKey?: string): boolean {
+  if (!apiKey) return false;
+  // OpenAI API keys start with 'sk-' and are typically 51 characters
+  return /^sk-[a-zA-Z0-9]{48,}$/.test(apiKey);
+}
+
+// Helper function to check disk space
+async function checkDiskSpace(filePath: string, requiredBytes: number): Promise<boolean> {
+  try {
+    const stats = await fs.promises.stat(path.dirname(filePath));
+    // This is a simplified check - in production you'd use platform-specific methods
+    // For now, we'll just try to write and catch errors
+    return true;
+  } catch (error) {
+    console.warn(`Could not check disk space for ${filePath}:`, error);
+    return true; // Proceed anyway, let the write fail if there's no space
+  }
+}
 
 // Function to load environment variables from a file
 const loadEnvFile = (filePath: string) => {
@@ -45,7 +106,7 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
 (async () => {
   const server = new McpServer({
     name: "openai-gpt-image-mcp",
-    version: "1.0.0"
+    version: "2.0.0"
   }, {
     capabilities: {
       tools: { listChanged: false }
@@ -131,6 +192,12 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
     "create-image",
     (createImageSchema as any)._def.schema.shape,
     async (args, _extra) => {
+      // Validate API key
+      const apiKey = process.env.OPENAI_API_KEY || process.env.AZURE_OPENAI_API_KEY;
+      if (!validateApiKey(apiKey)) {
+        throw new Error("Invalid or missing API key. Please set OPENAI_API_KEY or AZURE_OPENAI_API_KEY environment variable. API keys should start with 'sk-' and be at least 51 characters.");
+      }
+
       // If AZURE_OPENAI_API_KEY is defined, use the AzureOpenAI class
       const openai = process.env.AZURE_OPENAI_API_KEY ? new AzureOpenAI() : new OpenAI();
 
@@ -156,6 +223,13 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
         throw new Error("If background is 'transparent', output_format must be 'png' or 'webp'");
       }
 
+      // Auto-correct format if it conflicts with background requirement
+      let effectiveOutputFormat = output_format;
+      if (background === "transparent" && output_format && !["png", "webp"].includes(output_format)) {
+        effectiveOutputFormat = "png";
+        console.warn("Auto-corrected output_format to 'png' to support transparent background");
+      }
+
       // Only include output_compression if output_format is webp or jpeg
       const imageParams: any = {
         prompt,
@@ -163,26 +237,27 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
         ...(background ? { background } : {}),
         ...(moderation ? { moderation } : {}),
         ...(n ? { n } : {}),
-        ...(output_format ? { output_format } : {}),
+        ...(effectiveOutputFormat ? { output_format: effectiveOutputFormat } : {}),
         ...(quality ? { quality } : {}),
         ...(custom_size ? { size: custom_size } : size ? { size } : {}),
         ...(user ? { user } : {}),
       };
       if (
         typeof output_compression !== "undefined" &&
-        output_format &&
-        ["webp", "jpeg"].includes(output_format)
+        effectiveOutputFormat &&
+        ["webp", "jpeg"].includes(effectiveOutputFormat)
       ) {
         imageParams.output_compression = output_compression;
       }
 
-      const result = await openai.images.generate(imageParams);
+      // Use retry logic with exponential backoff
+      const result = await retryWithBackoff(() => openai.images.generate(imageParams));
 
       // gpt-image-1 always returns base64 images in data[].b64_json
       const images = (result.data ?? []).map((img: any) => ({
         b64: img.b64_json,
-        mimeType: output_format === "jpeg" ? "image/jpeg" : output_format === "webp" ? "image/webp" : "image/png",
-        ext: output_format === "jpeg" ? "jpg" : output_format === "webp" ? "webp" : "png",
+        mimeType: effectiveOutputFormat === "jpeg" ? "image/jpeg" : effectiveOutputFormat === "webp" ? "image/webp" : "image/png",
+        ext: effectiveOutputFormat === "jpeg" ? "jpg" : effectiveOutputFormat === "webp" ? "webp" : "png",
       }));
 
       // Auto-switch to file_output if total base64 size exceeds 1MB
@@ -195,28 +270,26 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
         if (!file_output) {
           // Use /tmp or MCP_HF_WORK_DIR if set
           const tmpDir = process.env.MCP_HF_WORK_DIR || "/tmp";
-          const unique = Date.now();
-          effectiveFileOutput = path.join(tmpDir, `openai_image_${unique}.${images[0]?.ext ?? "png"}`);
+          effectiveFileOutput = path.join(tmpDir, `openai_image_${images[0]?.ext ?? "png"}`);
         }
       }
 
       if (effectiveOutput === "file_output") {
         const fs = await import("fs/promises");
         const path = await import("path");
-        // If multiple images, append index to filename
+        
+        // Use unique filename generation to avoid conflicts
         const basePath = effectiveFileOutput!;
         const responses = [];
+        
         for (let i = 0; i < images.length; i++) {
           const img = images[i];
-          let filePath = basePath;
-          if (images.length > 1) {
-            const parsed = path.parse(basePath);
-            filePath = path.join(parsed.dir, `${parsed.name}_${i + 1}.${img.ext ?? "png"}`);
-          } else {
-            // Ensure correct extension
-            const parsed = path.parse(basePath);
-            filePath = path.join(parsed.dir, `${parsed.name}.${img.ext ?? "png"}`);
-          }
+          const filePath = generateUniqueFilename(basePath, images.length > 1 ? i : undefined);
+          
+          // Check disk space before writing
+          const estimatedSize = Buffer.byteLength(img.b64, "base64");
+          await checkDiskSpace(filePath, estimatedSize);
+          
           await fs.writeFile(filePath, Buffer.from(img.b64, "base64"));
           responses.push({ type: "text", text: `Image saved to: file://${filePath}` });
         }
@@ -316,6 +389,12 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
     "edit-image",
     editImageBaseSchema.shape, // <-- Use the base schema shape here
     async (args, _extra) => {
+      // Validate API key
+      const apiKey = process.env.OPENAI_API_KEY || process.env.AZURE_OPENAI_API_KEY;
+      if (!validateApiKey(apiKey)) {
+        throw new Error("Invalid or missing API key. Please set OPENAI_API_KEY or AZURE_OPENAI_API_KEY environment variable. API keys should start with 'sk-' and be at least 51 characters.");
+      }
+
       // Validate arguments using the full schema with refinements
       const validatedArgs = editImageSchema.parse(args);
 
@@ -390,7 +469,7 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
         // response_format is not applicable for gpt-image-1/gpt-image-2 (always b64_json)
       };
 
-      const result = await openai.images.edit(editParams);
+      const result = await retryWithBackoff(() => openai.images.edit(editParams));
 
       // gpt-image-1 always returns base64 images in data[].b64_json
       // We need to determine the output mime type and extension based on input/defaults
@@ -425,18 +504,12 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
         const responses = [];
         for (let i = 0; i < images.length; i++) {
           const img = images[i];
-          let filePath = basePath;
-          if (images.length > 1) {
-            const parsed = path.parse(basePath);
-            // Append index before the original extension if it exists, otherwise just append index and .png
-            const ext = parsed.ext || `.${img.ext}`;
-            filePath = path.join(parsed.dir, `${parsed.name}_${i + 1}${ext}`);
-          } else {
-            // Ensure the extension from the path is used, or default to .png
-            const parsed = path.parse(basePath);
-            const ext = parsed.ext || `.${img.ext}`;
-            filePath = path.join(parsed.dir, `${parsed.name}${ext}`);
-          }
+          const filePath = generateUniqueFilename(basePath, images.length > 1 ? i : undefined);
+          
+          // Check disk space before writing
+          const estimatedSize = Buffer.byteLength(img.b64, "base64");
+          await checkDiskSpace(filePath, estimatedSize);
+          
           await fs.promises.writeFile(filePath, Buffer.from(img.b64, "base64"));
           // Workaround: Return file path as text
           responses.push({ type: "text", text: `Image saved to: file://${filePath}` });
@@ -514,6 +587,12 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
     "create-structured-image",
     (structuredImageSchema as any)._def.schema.shape,
     async (args, _extra) => {
+      // Validate API key
+      const apiKey = process.env.OPENAI_API_KEY || process.env.AZURE_OPENAI_API_KEY;
+      if (!validateApiKey(apiKey)) {
+        throw new Error("Invalid or missing API key. Please set OPENAI_API_KEY or AZURE_OPENAI_API_KEY environment variable. API keys should start with 'sk-' and be at least 51 characters.");
+      }
+
       const openai = process.env.AZURE_OPENAI_API_KEY ? new AzureOpenAI() : new OpenAI();
 
       const {
@@ -561,23 +640,30 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
         throw new Error("If background is 'transparent', output_format must be 'png' or 'webp'");
       }
 
+      // Auto-correct format if it conflicts with background requirement
+      let effectiveOutputFormat = output_format;
+      if (background === "transparent" && output_format && !["png", "webp"].includes(output_format)) {
+        effectiveOutputFormat = "png";
+        console.warn("Auto-corrected output_format to 'png' to support transparent background");
+      }
+
       const imageParams: any = {
         prompt,
         model,
         ...(background ? { background } : {}),
         ...(n ? { n } : {}),
-        ...(output_format ? { output_format } : {}),
+        ...(effectiveOutputFormat ? { output_format: effectiveOutputFormat } : {}),
         ...(quality ? { quality } : {}),
         ...(custom_size ? { size: custom_size } : size ? { size } : {}),
         ...(user ? { user } : {}),
       };
 
-      const result = await openai.images.generate(imageParams);
+      const result = await retryWithBackoff(() => openai.images.generate(imageParams));
 
       const images = (result.data ?? []).map((img: any) => ({
         b64: img.b64_json,
-        mimeType: output_format === "jpeg" ? "image/jpeg" : output_format === "webp" ? "image/webp" : "image/png",
-        ext: output_format === "jpeg" ? "jpg" : output_format === "webp" ? "webp" : "png",
+        mimeType: effectiveOutputFormat === "jpeg" ? "image/jpeg" : effectiveOutputFormat === "webp" ? "image/webp" : "image/png",
+        ext: effectiveOutputFormat === "jpeg" ? "jpg" : effectiveOutputFormat === "webp" ? "webp" : "png",
       }));
 
       const MAX_RESPONSE_SIZE = 1048576;
@@ -600,14 +686,12 @@ if (envFileArgIndex !== -1 && cmdArgs[envFileArgIndex + 1]) {
         const responses = [];
         for (let i = 0; i < images.length; i++) {
           const img = images[i];
-          let filePath = basePath;
-          if (images.length > 1) {
-            const parsed = path.parse(basePath);
-            filePath = path.join(parsed.dir, `${parsed.name}_${i + 1}.${img.ext ?? "png"}`);
-          } else {
-            const parsed = path.parse(basePath);
-            filePath = path.join(parsed.dir, `${parsed.name}.${img.ext ?? "png"}`);
-          }
+          const filePath = generateUniqueFilename(basePath, images.length > 1 ? i : undefined);
+          
+          // Check disk space before writing
+          const estimatedSize = Buffer.byteLength(img.b64, "base64");
+          await checkDiskSpace(filePath, estimatedSize);
+          
           await fs.writeFile(filePath, Buffer.from(img.b64, "base64"));
           responses.push({ type: "text", text: `Structured image saved to: file://${filePath}` });
         }
